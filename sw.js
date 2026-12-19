@@ -1,6 +1,6 @@
 // mygcsehub — root service worker
 // Scope: / (hub only — subject apps at /APPS/ have their own SW)
-const CACHE = 'mygcsehub-v1';
+const CACHE = 'mygcsehub-v2';
 const SHELL = [
   '/',
   '/index.html',

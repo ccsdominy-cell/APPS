@@ -849,7 +849,7 @@ mark{background:rgba(227,179,65,.25);color:var(--gold);border-radius:3px;padding
         <div style="background:var(--surface);border-radius:var(--rsm);padding:9px 11px;font-size:.78rem;color:var(--text2)">✏️ <strong style="color:var(--text)">Practise</strong><br>Write exam answers</div>
       </div>
       <div style="background:rgba(227,179,65,.1);border:1px solid rgba(227,179,65,.3);border-radius:var(--rsm);padding:10px 12px;text-align:center;margin-bottom:10px">
-        <div style="font-size:1.1rem;font-weight:700;color:var(--gold)">⏱ 1 hr 45 min · 105 marks</div>
+        <div style="font-size:1.1rem;font-weight:700;color:var(--gold)">⏱ 1 hr 45 min · 102 marks</div>
         <div style="font-size:.75rem;color:var(--text2);margin-top:3px">= approximately <strong style="color:var(--gold)">1 minute per mark</strong></div>
       </div>
       <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:8px">Four parts to every exam</div>
@@ -2950,7 +2950,7 @@ function flipCard(){
   document.getElementById('cardFlipWrap').classList.add('flipped');
   document.getElementById('revealBtn').style.display='none';
   document.getElementById('ansBtns').style.display='';
-  document.getElementById('askTutorWrap').style.display='flex';
+  document.getElementById('askTutorWrap').style.display=TUTOR_ENABLED?'flex':'none';
 }
 
 on('btnWrong', 'click', ()=>markCard('wrong'));
@@ -3152,8 +3152,10 @@ on('searchBack', 'click', ()=>showScreen('menuScreen'));
 //  AI TUTOR
 // ═══════════════════════════════════════════════════════
 // ── AI TUTOR PIN GATE ───────────────────────────────────
-// Change this to any 4-digit PIN your son will remember.
-const TUTOR_PIN = '1234';
+// AI Tutor is switched OFF (its API key was retired in Dec 2026). Leave this false until a server-side proxy is live.
+const TUTOR_ENABLED = false;
+// The PIN no longer lives in the page. When the tutor returns, the PIN is checked on the server, not here.
+const TUTOR_PIN = null;
 let _pinVerified = false; // in-session flag; resets on page reload
 let _pinBuffer = '';
 let _pinPendingCard = null;
@@ -3494,7 +3496,7 @@ async function sendTutorMessage(overrideText) {
     const pageWord = tutorPhotos.length > 1 ? tutorPhotos.length + ' pages' : '1 page';
     displayText = text || 'Please mark my written answer.';
     const markingPrompt = (text ? text + '\n\n' : '') +
-      'Please read my handwritten answer across the ' + pageWord + ' in the photo(s) and mark it against the Edexcel RS GCSE mark scheme. Give me: (1) a mark out of 4 (Part C) or 12 (Part D), (2) what I did well, (3) specific improvements to hit the next level.';
+      'Please read my handwritten answer across the ' + pageWord + ' in the photo(s) and mark it against the Edexcel RS GCSE mark scheme. Give me: (1) a mark out of 5 (Part C) or out of 12 or 15 (Part D, as shown on the question), (2) what I did well, (3) specific improvements to hit the next level.';
     userContent = [
       ...tutorPhotos.map(p => ({ type: 'image', source: { type: 'base64', media_type: p.mime, data: p.base64 } })),
       { type: 'text', text: markingPrompt }
@@ -3548,7 +3550,7 @@ async function sendTutorMessage(overrideText) {
 
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'x-api-key': ['apikey_01KN1nSbwASwy3tVniHCy1V5'].join('') },
+      headers: { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' },
       body: payload
     });
     if (!response.ok) {
@@ -3576,6 +3578,7 @@ async function sendTutorMessage(overrideText) {
 }
 
 function openTutor(card) {
+  if (!TUTOR_ENABLED) { showToast('\ud83d\udd12 AI Tutor is on request \u2013 ask Chris to switch it on'); return; }
   if (!_pinVerified) {
     _pinPendingCard = card;
     _pinBuffer = '';
@@ -3634,7 +3637,7 @@ async function sendSilentContext(text) {
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'x-api-key': ['apikey_01KN1nSbwASwy3tVniHCy1V5'].join('') },
+      headers: { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: 'claude-sonnet-4-5',
         max_tokens: 1000,
@@ -4035,6 +4038,7 @@ document.querySelector('.logo').addEventListener('click', () => {
 
 //  INIT
 // ═══════════════════════════════════════════════════════
+if(!TUTOR_ENABLED){var _tcard=document.getElementById('menuTutorCard');if(_tcard){_tcard.style.opacity='.6';_tcard.style.filter='grayscale(.5)';var _sub=_tcard.querySelector('div[style*="margin-top:2px"]');if(_sub)_sub.textContent='On request \u2013 ask Chris to switch it on';var _av=document.getElementById('menuTutorAvatar');if(_av)_av.textContent='\ud83d\udd12';var _tag=_tcard.lastElementChild;if(_tag)_tag.textContent='On request';}}
 loadProfiles();renderProfiles();
 // Auto-select profile if arriving from hub — skip profile screen entirely if one is active
 try{

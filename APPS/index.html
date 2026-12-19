@@ -526,8 +526,8 @@
     </div>
 
     <div class="drill-accent-notice">
-      <span>⚠️</span>
-      <span>Accents are required and checked strictly — é ≠ e. Use the buttons below or long-press your keyboard.</span>
+      <span>💡</span>
+      <span>Accents count. Use the buttons below or long-press your keyboard.</span>
     </div>
 
     <div class="drill-accent-bar" id="drillAccentBar">
@@ -2162,35 +2162,164 @@ loadProfiles=function(){
 };
 getProgress=function(pid){try{return JSON.parse(localStorage.getItem(currentLang+'_progress_'+pid))||{};}catch(e){return {};}};
 saveProgress=function(pid,data){try{localStorage.setItem(currentLang+'_progress_'+pid,JSON.stringify(data));}catch(e){}};
+// ── Adjective drill v2: retry flow, correct plurals, bel/vieil/nouvel ──
+var drillAttempt=1;
+function _strip(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+function _vowelStart(w){return /^[aeiouhàâäéèêëîïôöùûüœ]/i.test(w);}
+function _frPlural(w){
+  var irr={'oiseau':'oiseaux','gâteau':'gâteaux','travail':'travaux','cheval':'chevaux','animal':'animaux'};
+  if(irr[w])return irr[w];
+  if(/[sxz]$/.test(w))return w;
+  if(/au$/.test(w))return w+'x';
+  if(/al$/.test(w))return w.slice(0,-2)+'aux';
+  return w+'s';
+}
+function _esPlural(w){
+  var un={'á':'a','é':'e','í':'i','ó':'o','ú':'u'};
+  if(/z$/.test(w))return w.slice(0,-1)+'ces';
+  if(/[áéíóú]n$/.test(w))return w.slice(0,-2)+un[w.charAt(w.length-2)]+'nes';
+  if(/[áéóú]s$/.test(w))return w.slice(0,-2)+un[w.charAt(w.length-2)]+'ses';
+  if(/[aeiouáéóú]$/.test(w))return w+'s';
+  return w+'es';
+}
+function _enPlural(w){
+  var irr={man:'men',woman:'women',child:'children',person:'people',fish:'fish'};
+  if(irr[w])return irr[w];
+  if(/[^aeiou]y$/.test(w))return w.slice(0,-1)+'ies';
+  if(/(s|x|z|ch|sh)$/.test(w))return w+'es';
+  return w+'s';
+}
+saveDrillProgress=function(adjE,correct){
+  try{
+    var key=currentLang+'_drill_progress_'+currentProfile.id;
+    var p=JSON.parse(localStorage.getItem(key)||'{}')||{};
+    if(!p[adjE])p[adjE]={correct:0,wrong:0};
+    if(correct)p[adjE].correct++;else p[adjE].wrong++;
+    localStorage.setItem(key,JSON.stringify(p));
+  }catch(e){}
+};
 newDrillPrompt=function(){
   var adj=DRILL_ADJS[Math.floor(Math.random()*DRILL_ADJS.length)];
   var pool=adj.pool==='person'?DRILL_NOUNS_PERSON:adj.pool==='general'?DRILL_NOUNS_GENERAL:DRILL_NOUNS;
   var noun=pool[Math.floor(Math.random()*pool.length)];
   var num=Math.random()<0.5?'sg':'pl';
   var g=noun.g,es=currentLang==='es';
+  var adjPre=adj.pre&&!es;
   var adjForm=num==='sg'?(g==='m'?adj.ms:adj.fs):(g==='m'?adj.mp:adj.fp);
-  var article,nounFr,nounEn;
-  var IRR={man:'men',woman:'women',child:'children',person:'people',fish:'fish'};
+  if(!es&&adjPre&&num==='sg'&&g==='m'&&_vowelStart(noun.f)){
+    var bel={'beau':'bel','nouveau':'nouvel','vieux':'vieil'};
+    if(bel[adjForm])adjForm=bel[adjForm];
+  }
+  var article,nounFr;
   if(num==='sg'){
     article=es?(g==='m'?'un':'una'):(g==='m'?'un':'une');
-    nounFr=noun.f;nounEn='a '+noun.e;
+    nounFr=noun.f;
   }else{
-    if(es){article=g==='m'?'unos':'unas';nounFr=/[aeiouáéíóú]$/i.test(noun.f)?noun.f+'s':noun.f+'es';}
-    else{article=adj.pre?'de':'des';nounFr=noun.f+'s';}
-    nounEn='some '+(IRR[noun.e]||noun.e+'s');
+    if(es){article=g==='m'?'unos':'unas';nounFr=_esPlural(noun.f);}
+    else{article=adj.pre?'de':'des';nounFr=_frPlural(noun.f);}
   }
-  var adjPre=adj.pre&&!es;
   var answer=adjPre?article+' '+adjForm+' '+nounFr:article+' '+nounFr+' '+adjForm;
-  var ea=adj.e,enPrompt=num==='sg'?('a'+(/^[aeiou]/i.test(ea)?'n':'')+' '+ea+' '+noun.e):('some '+ea+' '+noun.e+'s');
-  drillCurrent={noun:noun,adj:adj,num:num,g:g,article:article,nounFr:nounFr,adjForm:adjForm,answer:answer,enPrompt:enPrompt,adjPre:adjPre};
+  var alts=[];
+  if(!es&&num==='pl'&&adj.pre)alts.push('des'+answer.slice(2)); // "des" is also accepted before a plural adjective
+  var ea=adj.e;
+  var enPrompt=num==='sg'?('a'+(/^[aeiou]/i.test(ea)?'n':'')+' '+ea+' '+noun.e):('some '+ea+' '+_enPlural(noun.e));
+  drillCurrent={noun:noun,adj:adj,num:num,g:g,article:article,nounFr:nounFr,adjForm:adjForm,answer:answer,alts:alts,enPrompt:enPrompt,adjPre:adjPre};
   document.getElementById('drillPromptEn').textContent=enPrompt;
-  document.getElementById('drillPromptHint').textContent=num==='pl'&&adjPre?'Remember: de + adjective + noun in the plural':'';
+  document.getElementById('drillPromptHint').textContent=(!es&&num==='pl'&&adj.pre)?'Plural with the adjective first: de + adjective + noun (des is accepted too)':'';
   var inp=document.getElementById('drillInput');
-  inp.value='';inp.className='drill-input';inp.disabled=false;
+  inp.value='';inp.className='drill-input';inp.disabled=false;inp.readOnly=false;
   document.getElementById('drillFeedback').innerHTML='';
-  document.getElementById('drillCheckBtn').disabled=false;
+  document.getElementById('drillFeedback').classList.remove('show');
+  var cb=document.getElementById('drillCheckBtn');cb.disabled=false;cb.textContent='Check →';
   document.getElementById('drillNextBtn').style.display='none';
+  drillChecked=false;drillAttempt=1;
   inp.focus();
+};
+function _drillTarget(sToks){
+  var c=drillCurrent,all=[c.answer].concat(c.alts||[]);
+  return all.filter(function(a){return a.split(' ')[0]===sToks[0];})[0]||c.answer;
+}
+function _drillHint(sToks,target){
+  var c=drillCurrent,eT=target.split(' '),pre=c.adjPre;
+  if(sToks.length!==3)return 'You need three words: an article, a noun and an adjective.';
+  if(_strip(sToks.join(' '))===_strip(target))return 'Almost! Check your accents.';
+  if(sToks.slice(1).join(' ')!==eT.slice(1).join(' ')&&sToks.slice(1).sort().join(' ')===eT.slice(1).sort().join(' '))return 'Check the word order: does the adjective go before or after the noun?';
+  var eNoun=pre?eT[2]:eT[1],eAdj=pre?eT[1]:eT[2];
+  var sNoun=pre?sToks[2]:sToks[1],sAdj=pre?sToks[1]:sToks[2];
+  if(sToks[0]!==eT[0])return 'Check the article: think about gender and singular or plural.';
+  if(sNoun!==eNoun)return 'Check the noun: is it plural, and is it spelled correctly?';
+  if(sAdj!==eAdj){
+    var a=c.adj;
+    if(sAdj===a.ms&&eAdj!==a.ms)return 'You used the masculine singular form of the adjective. Check its gender and number.';
+    if(sAdj===a.fs&&eAdj!==a.fs)return 'You used the feminine singular form of the adjective. Check its gender and number.';
+    if(sAdj===a.mp&&eAdj!==a.mp)return 'You used the masculine plural form of the adjective. Check its gender and number.';
+    if(sAdj===a.fp&&eAdj!==a.fp)return 'You used the feminine plural form of the adjective. Check its gender and number.';
+    return 'Check the adjective: it must match the noun in gender and number.';
+  }
+  return 'Check your answer again.';
+}
+function _drillRows(sToks,target){
+  var c=drillCurrent,eT=target.split(' '),pre=c.adjPre,rows=[];
+  var eNoun=pre?eT[2]:eT[1],eAdj=pre?eT[1]:eT[2];
+  var sNoun=pre?sToks[2]:sToks[1],sAdj=pre?sToks[1]:sToks[2];
+  var swapped=sToks.length===3&&sToks.slice(1).sort().join(' ')===eT.slice(1).sort().join(' ')&&sToks.slice(1).join(' ')!==eT.slice(1).join(' ');
+  if(swapped){
+    rows.push({icon:'⚠️',html:'Word order: the adjective goes <strong>'+(pre?'before':'after')+'</strong> the noun for this word'});
+  }else{
+    rows.push(sNoun===eNoun?{icon:'✅',html:'Noun <span class="correct-val">'+eNoun+'</span> — correct'}:{icon:'❌',html:'Noun: you wrote <span class="wrong-val">'+(sNoun||'(missing)')+'</span> — it should be <span class="correct-val">'+eNoun+'</span>'});
+    rows.push(sAdj===eAdj?{icon:'✅',html:'Adjective <span class="correct-val">'+eAdj+'</span> — correct'}:{icon:'❌',html:'Adjective: you wrote <span class="wrong-val">'+(sAdj||'(missing)')+'</span> — it should be <span class="correct-val">'+eAdj+'</span>'});
+  }
+  rows.unshift(sToks[0]===eT[0]?{icon:'✅',html:'Article <span class="correct-val">'+eT[0]+'</span> — correct'}:{icon:'❌',html:'Article: you wrote <span class="wrong-val">'+(sToks[0]||'(missing)')+'</span> — it should be <span class="correct-val">'+eT[0]+'</span>'});
+  return rows;
+}
+function _drillFinish(rows,cls){
+  var inp=document.getElementById('drillInput'),fb=document.getElementById('drillFeedback');
+  inp.className='drill-input '+cls;inp.readOnly=true;
+  document.getElementById('drillCheckBtn').disabled=true;
+  showDrillFeedback(rows,cls==='correct');
+  var reveal=document.createElement('div');reveal.className='drill-answer-reveal';
+  reveal.innerHTML='<div class="reveal-label">Correct answer</div><div class="reveal-val">'+drillCurrent.answer+'</div>';
+  fb.appendChild(reveal);
+  document.getElementById('drillNextBtn').style.display='block';
+  drillChecked=true;
+}
+function _drillShowAnswer(){
+  var raw=document.getElementById('drillInput').value;
+  var sToks=raw.trim().replace(/\s+/g,' ').toLowerCase().split(' ');
+  _drillFinish(_drillRows(sToks,_drillTarget(sToks)),'wrong');
+}
+checkDrillAnswer=function(){
+  if(drillChecked)return;
+  var inp=document.getElementById('drillInput'),fb=document.getElementById('drillFeedback');
+  var student=inp.value.trim().replace(/\s+/g,' ').toLowerCase();
+  if(!student){showDrillFeedback([{icon:'✏️',html:'Type your answer first.'}],false);return;}
+  var c=drillCurrent,accepted=[c.answer.toLowerCase()].concat((c.alts||[]).map(function(a){return a.toLowerCase();}));
+  var sToks=student.split(' ');
+  if(accepted.indexOf(student)>=0){
+    if(drillAttempt===1){
+      drillCorrect++;drillStreak++;updateDrillStats();saveDrillProgress(c.adj.e,true);
+      _drillFinish([{icon:'✅',html:'<strong>Correct!</strong> <span class="correct-val">'+c.answer+'</span>'}],'correct');
+    }else{
+      _drillFinish([{icon:'✅',html:'<strong>Got it this time!</strong> It counts as a miss, but you now know it.'}],'correct');
+    }
+    return;
+  }
+  var target=_drillTarget(sToks);
+  if(drillAttempt===1){
+    drillWrong++;drillStreak=0;updateDrillStats();saveDrillProgress(c.adj.e,false);
+    drillAttempt=2;
+    inp.className='drill-input wrong';
+    document.getElementById('drillCheckBtn').textContent='Try again →';
+    showDrillFeedback([{icon:'❌',html:'<strong>Not quite.</strong> '+_drillHint(sToks,target)}],false);
+    var sa=document.createElement('button');
+    sa.type='button';sa.textContent='Show me the answer';
+    sa.style.cssText='background:none;border:none;color:var(--text2);text-decoration:underline;font-size:.8rem;margin-top:8px;padding:4px 0;cursor:pointer';
+    sa.onclick=_drillShowAnswer;
+    fb.appendChild(sa);
+    inp.focus();try{inp.select();}catch(e){}
+  }else{
+    _drillFinish(_drillRows(sToks,target),'wrong');
+  }
 };
 // Override remaining fr_-prefixed storage functions
 getProfileMeta=function(pid){try{return JSON.parse(localStorage.getItem(currentLang+'_meta_'+pid))||{};}catch(e){return {};}};

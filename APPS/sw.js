@@ -1,5 +1,5 @@
 // mygcsehub — subject app service worker (APPS/APPS/)
-const CACHE = 'mygcse-app-v2';
+const CACHE = 'mygcse-app-v3';
 const SHELL = ['./', './index.html', './app.js', './styles.css'];
 
 self.addEventListener('install', e => {
